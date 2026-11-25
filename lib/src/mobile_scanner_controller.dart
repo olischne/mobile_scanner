@@ -19,6 +19,7 @@ import 'package:mobile_scanner/src/mobile_scanner_exception.dart';
 import 'package:mobile_scanner/src/mobile_scanner_platform_interface.dart';
 import 'package:mobile_scanner/src/objects/barcode_capture.dart';
 import 'package:mobile_scanner/src/objects/mobile_scanner_state.dart';
+import 'package:mobile_scanner/src/objects/scanner_frame.dart';
 import 'package:mobile_scanner/src/objects/start_options.dart';
 import 'package:mobile_scanner/src/objects/switch_camera_option.dart';
 
@@ -155,6 +156,25 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
   /// If an error occurred during the detection of a barcode,
   /// a [MobileScannerBarcodeException] error is emitted to the stream.
   Stream<BarcodeCapture> get barcodes => _barcodesController.stream;
+
+  /// Get the stream of camera frames, sent whether or not they hold a barcode.
+  ///
+  /// Use it to look at what the camera sees beyond barcodes, for example to
+  /// recognize text, while the scanner keeps reading barcodes from the same
+  /// camera session.
+  ///
+  /// Frames are only captured and encoded while this stream has a listener, so
+  /// a scanner whose frames nobody listens to does no extra work. A frame is
+  /// taken from the frames that are analyzed for barcodes, so it follows the
+  /// pace that [detectionSpeed] and [detectionTimeoutMs] set, and a frame is
+  /// skipped while the previous one is still being encoded.
+  ///
+  /// Each frame is a JPEG of the whole camera image, turned upright as the
+  /// preview shows it, regardless of the scan window and of [returnImage].
+  ///
+  /// This is not supported on the web, where the stream never emits.
+  Stream<ScannerFrame> get frames =>
+      MobileScannerPlatform.instance.framesStream;
 
   StreamSubscription<BarcodeCapture?>? _barcodesSubscription;
   StreamSubscription<TorchState>? _torchStateSubscription;

@@ -7,6 +7,7 @@ import 'package:mobile_scanner/src/enums/web_barcode_reader.dart';
 import 'package:mobile_scanner/src/method_channel/mobile_scanner_method_channel.dart';
 import 'package:mobile_scanner/src/mobile_scanner_view_attributes.dart';
 import 'package:mobile_scanner/src/objects/barcode_capture.dart';
+import 'package:mobile_scanner/src/objects/scanner_frame.dart';
 import 'package:mobile_scanner/src/objects/start_options.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
@@ -36,6 +37,14 @@ abstract class MobileScannerPlatform extends PlatformInterface {
   Stream<BarcodeCapture?> get barcodesStream {
     throw UnimplementedError('barcodesStream has not been implemented.');
   }
+
+  /// Get the stream of camera frames, sent whether or not they hold a barcode.
+  ///
+  /// Frames are only captured and encoded while this stream has a listener.
+  ///
+  /// Defaults to a stream that never emits, for platforms that do not send
+  /// frames.
+  Stream<ScannerFrame> get framesStream => const Stream<ScannerFrame>.empty();
 
   /// Get the stream of torch state changes.
   Stream<TorchState> get torchStateStream {

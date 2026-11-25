@@ -66,6 +66,9 @@ class MobileScanner(
     private val deviceOrientationListener: DeviceOrientationListener,
     private val barcodeScannerFactory: (options: BarcodeScannerOptions?) -> BarcodeScanner = ::defaultBarcodeScannerFactory,
     private val inputImageFactory: (image: Image, rotationDegrees: Int) -> InputImage = InputImage::fromMediaImage,
+    /** Whether Dart listens for frames, which are then sent to [frameCallback] with or without barcodes. */
+    private val isFrameStreamActive: () -> Boolean = { false },
+    private val frameCallback: MobileScannerFrameCallback = { _, _, _ -> },
 ) {
 
     init {
@@ -97,6 +100,8 @@ class MobileScanner(
     private var isPaused = false
 
     companion object {
+        private const val FRAME_STREAM_TAG = "MobileScannerFrames"
+
         // Configure the `ProcessCameraProvider` to only log errors.
         // This prevents the informational log spam from CameraX.
         @androidx.annotation.OptIn(ExperimentalCameraProviderConfiguration::class)
@@ -139,6 +144,10 @@ class MobileScanner(
             Handler(Looper.getMainLooper()).postDelayed({
                 scannerTimeout = false
             }, detectionTimeout)
+        }
+
+        if (isFrameStreamActive()) {
+            publishFrame(imageProxy)
         }
 
         // Create InputImage directly from ImageProxy for better performance
@@ -292,6 +301,48 @@ class MobileScanner(
         } catch (error: Exception) {
             releaseFrame()
             mobileScannerErrorCallback(error.localizedMessage ?: error.toString())
+        }
+    }
+
+    /**
+     * Whether a frame for the frame stream is still being encoded, during which newer frames are skipped.
+     */
+    private val frameInFlight = AtomicBoolean(false)
+
+    /**
+     * Send [imageProxy] on the frame stream, upright and encoded as a JPEG, unless the previous frame
+     * is still being encoded.
+     *
+     * The frame is copied to a bitmap here, before the barcode scanner runs, so the barcode scan keeps
+     * releasing the [ImageProxy] exactly as it does without the frame stream. Rotating and encoding
+     * the copy happens off the analyzer thread.
+     */
+    private fun publishFrame(imageProxy: ImageProxy) {
+        if (!frameInFlight.compareAndSet(false, true)) return
+
+        val bitmap = try {
+            imageProxy.toBitmap()
+        } catch (error: Exception) {
+            frameInFlight.set(false)
+            Log.w(FRAME_STREAM_TAG, "Could not copy a frame for the frame stream", error)
+            return
+        }
+        val rotationDegrees = camera?.cameraInfo?.sensorRotationDegrees ?: 90
+
+        CoroutineScope(Dispatchers.IO).launch {
+            var upright: Bitmap? = null
+            try {
+                upright = rotateBitmap(bitmap, rotationDegrees)
+                val stream = ByteArrayOutputStream()
+                upright.compress(Bitmap.CompressFormat.JPEG, 80, stream)
+                frameCallback(stream.toByteArray(), upright.width, upright.height)
+            } catch (error: Exception) {
+                Log.w(FRAME_STREAM_TAG, "Could not encode a frame for the frame stream", error)
+            } finally {
+                upright?.let { if (it !== bitmap && !it.isRecycled) it.recycle() }
+                if (!bitmap.isRecycled) bitmap.recycle()
+                frameInFlight.set(false)
+            }
         }
     }
 

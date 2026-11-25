@@ -16,6 +16,7 @@ import 'package:mobile_scanner/src/mobile_scanner_platform_interface.dart';
 import 'package:mobile_scanner/src/mobile_scanner_view_attributes.dart';
 import 'package:mobile_scanner/src/objects/barcode.dart';
 import 'package:mobile_scanner/src/objects/barcode_capture.dart';
+import 'package:mobile_scanner/src/objects/scanner_frame.dart';
 import 'package:mobile_scanner/src/objects/start_options.dart';
 import 'package:mobile_scanner/src/utils/parse_device_orientation_extension.dart';
 
@@ -114,6 +115,15 @@ class MethodChannelMobileScanner extends MobileScannerPlatform {
     'dev.steenbakker.mobile_scanner/scanner/event',
   );
 
+  /// The event channel that sends back camera frames, with or without
+  /// barcodes, while it has a listener.
+  @visibleForTesting
+  final framesEventChannel = const EventChannel(
+    'dev.steenbakker.mobile_scanner/scanner/frames',
+  );
+
+  Stream<ScannerFrame>? _framesStream;
+
   Stream<DeviceOrientation>? _deviceOrientationStream;
   Stream<Map<Object?, Object?>>? _eventsStream;
 
@@ -126,6 +136,19 @@ class MethodChannelMobileScanner extends MobileScannerPlatform {
         .map((orientation) => orientation.parseDeviceOrientation());
 
     return _deviceOrientationStream!;
+  }
+
+  @override
+  Stream<ScannerFrame> get framesStream {
+    _framesStream ??=
+        framesEventChannel
+            .receiveBroadcastStream()
+            .cast<Map<Object?, Object?>>()
+            .map(ScannerFrame.fromNative)
+            .where((frame) => frame != null)
+            .cast<ScannerFrame>();
+
+    return _framesStream!;
   }
 
   /// Get the event stream of barcode events that come from the [eventChannel].

@@ -24,6 +24,7 @@ class MobileScannerPlugin : FlutterPlugin, ActivityAware {
         methodCallHandler = MobileScannerHandler(
             activityPluginBinding.activity,
             BarcodeHandler(binaryMessenger),
+            FrameHandler(binaryMessenger),
             binaryMessenger,
             MobileScannerPermissions(),
             activityPluginBinding::addRequestPermissionsResultListener,

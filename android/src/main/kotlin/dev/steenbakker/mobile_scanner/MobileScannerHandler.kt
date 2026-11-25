@@ -26,6 +26,7 @@ import com.google.mlkit.vision.barcode.ZoomSuggestionOptions
 class MobileScannerHandler(
     private val activity: Activity,
     private val barcodeHandler: BarcodeHandler,
+    private val frameHandler: FrameHandler,
     binaryMessenger: BinaryMessenger,
     private val permissions: MobileScannerPermissions,
     private val addPermissionListener: (RequestPermissionsResultListener) -> Unit,
@@ -108,7 +109,10 @@ class MobileScannerHandler(
         deviceOrientationChannel!!.setStreamHandler(deviceOrientationListener)
 
         mobileScanner = MobileScanner(
-            activity, textureRegistry, callback, errorCallback, deviceOrientationListener)
+            activity, textureRegistry, callback, errorCallback, deviceOrientationListener,
+            isFrameStreamActive = { frameHandler.isListening },
+            frameCallback = frameHandler::publishFrame,
+        )
     }
 
     fun dispose(activityPluginBinding: ActivityPluginBinding) {
@@ -117,6 +121,7 @@ class MobileScannerHandler(
         deviceOrientationChannel?.setStreamHandler(null)
         deviceOrientationChannel = null
         barcodeHandler.dispose()
+        frameHandler.dispose()
         mobileScanner?.dispose()
         mobileScanner = null
 

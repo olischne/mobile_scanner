@@ -18,6 +18,9 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
     // Sink for publishing event changes
     var sink: FlutterEventSink!
 
+    /// Sends camera frames to Dart, with or without barcodes, while Dart listens for them.
+    let frameStreamHandler = FrameStreamHandler()
+
     // Texture id of the camera preview
     var textureId: Int64!
 
@@ -104,6 +107,10 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
 
         registrar.addMethodCallDelegate(instance, channel: method)
         event.setStreamHandler(instance)
+
+        let frames = FlutterEventChannel(name:
+                                            "dev.steenbakker.mobile_scanner/scanner/frames", binaryMessenger: messenger)
+        frames.setStreamHandler(instance.frameStreamHandler)
 
 #if os(iOS)
         let orientationEvent = FlutterEventChannel(name:
@@ -279,6 +286,9 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
                     self.imagesCurrentlyBeingProcessed = false
                     return
                 }
+
+                // The frame stream gets every frame analyzed for barcodes, whether or not one is found.
+                self.frameStreamHandler.publishFrame(currentImage)
                 
                 let imageRequestHandler = VNImageRequestHandler(cgImage: currentImage)
                 
