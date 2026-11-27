@@ -18,6 +18,9 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
     // Sink for publishing event changes
     var sink: FlutterEventSink!
 
+    /// Fork: reads text on the frames analyzed for barcodes, while Dart listens for it.
+    let textStreamHandler = TextStreamHandler()
+
     // Texture id of the camera preview
     var textureId: Int64!
 
@@ -104,6 +107,11 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
 
         registrar.addMethodCallDelegate(instance, channel: method)
         event.setStreamHandler(instance)
+
+        // Fork: text reading.
+        let texts = FlutterEventChannel(name:
+                                            "dev.steenbakker.mobile_scanner/scanner/texts", binaryMessenger: messenger)
+        texts.setStreamHandler(instance.textStreamHandler)
 
 #if os(iOS)
         let orientationEvent = FlutterEventChannel(name:
@@ -279,6 +287,8 @@ public class MobileScannerPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
                     self.imagesCurrentlyBeingProcessed = false
                     return
                 }
+
+                self.textStreamHandler.readText(currentImage) // Fork: text reading.
                 
                 let imageRequestHandler = VNImageRequestHandler(cgImage: currentImage)
                 

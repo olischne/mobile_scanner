@@ -56,6 +56,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 class MobileScanner(
@@ -66,6 +67,8 @@ class MobileScanner(
     private val deviceOrientationListener: DeviceOrientationListener,
     private val barcodeScannerFactory: (options: BarcodeScannerOptions?) -> BarcodeScanner = ::defaultBarcodeScannerFactory,
     private val inputImageFactory: (image: Image, rotationDegrees: Int) -> InputImage = InputImage::fromMediaImage,
+    /** Fork: reads text on the analyzed frames while Dart listens for it, see [TextStreamHandler]. */
+    private val textStreamHandler: TextStreamHandler? = null,
 ) {
 
     init {
@@ -149,13 +152,21 @@ class MobileScanner(
         // closed. Every exit path below, synchronous or asynchronous, must
         // release it exactly once, otherwise barcode analysis stalls while
         // the preview keeps running.
-        val frameReleased = AtomicBoolean(false)
-        fun releaseFrame() {
-            if (!frameReleased.compareAndSet(false, true)) return
+        //
+        // Fork: when the frame is read for text too, it is held until both reads are done.
+        val readsText = !invertImage && textStreamHandler?.claimFrame() == true
+        val pendingReads = AtomicInteger(if (readsText) 2 else 1)
+        fun finishRead() {
+            if (pendingReads.decrementAndGet() != 0) return
             invertedBitmap?.let { bitmap ->
                 if (!bitmap.isRecycled) bitmap.recycle()
             }
             imageProxy.close()
+        }
+        val frameReleased = AtomicBoolean(false)
+        fun releaseFrame() {
+            if (!frameReleased.compareAndSet(false, true)) return
+            finishRead()
         }
 
         val inputImage = try {
@@ -171,10 +182,17 @@ class MobileScanner(
                 inputImageFactory(mediaImage, imageProxy.imageInfo.rotationDegrees)
             }
         } catch (error: Exception) {
+            if (readsText) { // Fork: text reading.
+                textStreamHandler?.releaseClaim()
+                finishRead()
+            }
             releaseFrame()
             mobileScannerErrorCallback(error.localizedMessage ?: error.toString())
             return@Analyzer
         }
+
+        // Fork: read the text of the same image the barcode scanner reads.
+        if (readsText) textStreamHandler?.read(inputImage, imageProxy.imageInfo.rotationDegrees, ::finishRead)
 
         val barcodeScanner = scanner
         if (barcodeScanner == null) {
@@ -684,6 +702,7 @@ class MobileScanner(
         // Release the scanner.
         scanner?.close()
         scanner = null
+        textStreamHandler?.close() // Fork: text reading.
         lastScanned = null
 
         // Shutdown the analysis executor

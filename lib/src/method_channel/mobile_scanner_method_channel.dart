@@ -16,6 +16,7 @@ import 'package:mobile_scanner/src/mobile_scanner_platform_interface.dart';
 import 'package:mobile_scanner/src/mobile_scanner_view_attributes.dart';
 import 'package:mobile_scanner/src/objects/barcode.dart';
 import 'package:mobile_scanner/src/objects/barcode_capture.dart';
+import 'package:mobile_scanner/src/objects/scanner_text.dart';
 import 'package:mobile_scanner/src/objects/start_options.dart';
 import 'package:mobile_scanner/src/utils/parse_device_orientation_extension.dart';
 
@@ -113,6 +114,28 @@ class MethodChannelMobileScanner extends MobileScannerPlatform {
   final eventChannel = const EventChannel(
     'dev.steenbakker.mobile_scanner/scanner/event',
   );
+
+  /// The event channel that sends back the text read on the camera frames
+  /// analyzed for barcodes, while it has a listener. Fork: text reading.
+  @visibleForTesting
+  final textsEventChannel = const EventChannel(
+    'dev.steenbakker.mobile_scanner/scanner/texts',
+  );
+
+  Stream<ScannerText>? _textStream;
+
+  @override
+  Stream<ScannerText> get textStream {
+    _textStream ??=
+        textsEventChannel
+            .receiveBroadcastStream()
+            .cast<Map<Object?, Object?>>()
+            .map(ScannerText.fromNative)
+            .where((text) => text != null)
+            .cast<ScannerText>();
+
+    return _textStream!;
+  }
 
   Stream<DeviceOrientation>? _deviceOrientationStream;
   Stream<Map<Object?, Object?>>? _eventsStream;

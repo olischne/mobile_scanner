@@ -19,6 +19,7 @@ import 'package:mobile_scanner/src/mobile_scanner_exception.dart';
 import 'package:mobile_scanner/src/mobile_scanner_platform_interface.dart';
 import 'package:mobile_scanner/src/objects/barcode_capture.dart';
 import 'package:mobile_scanner/src/objects/mobile_scanner_state.dart';
+import 'package:mobile_scanner/src/objects/scanner_text.dart';
 import 'package:mobile_scanner/src/objects/start_options.dart';
 import 'package:mobile_scanner/src/objects/switch_camera_option.dart';
 
@@ -155,6 +156,21 @@ class MobileScannerController extends ValueNotifier<MobileScannerState> {
   /// If an error occurred during the detection of a barcode,
   /// a [MobileScannerBarcodeException] error is emitted to the stream.
   Stream<BarcodeCapture> get barcodes => _barcodesController.stream;
+
+  /// Get the stream of text read on the camera frames analyzed for barcodes,
+  /// whether or not they hold one. Fork: text reading.
+  ///
+  /// The text is read natively, on the same image the barcode scanner reads,
+  /// with no copy or encoding: ML Kit's bundled Latin model on Android, and
+  /// Vision's accurate level without language correction on iOS and macOS. A
+  /// frame is read once the previous read is done, so the pace follows how fast
+  /// the device reads. On Android the frame is held until its text is read,
+  /// which pauses barcode detection meanwhile.
+  ///
+  /// Text is only read while this stream has a listener, so a scanner whose
+  /// text nobody listens to does no extra work. It is not supported on the
+  /// web, where the stream never emits.
+  Stream<ScannerText> get texts => MobileScannerPlatform.instance.textStream;
 
   StreamSubscription<BarcodeCapture?>? _barcodesSubscription;
   StreamSubscription<TorchState>? _torchStateSubscription;
